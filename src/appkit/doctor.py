@@ -170,11 +170,14 @@ def check_auth() -> Check:
             note = "Local dev user; refused on an Azure app platform."
         return Check("auth", PASS, active, [note])
 
-    missing = [
-        name
-        for name in ("APPKIT_AUTH_TENANT_ID", "APPKIT_AUTH_CLIENT_ID")
-        if not config.env(name)
-    ]
+    from ._jwt import custom_issuer
+
+    try:
+        custom = custom_issuer()
+    except Exception as exc:
+        return Check("auth", FAIL, f"verify, but {exc}")
+    required = () if custom else ("APPKIT_AUTH_TENANT_ID", "APPKIT_AUTH_CLIENT_ID")
+    missing = [name for name in required if not config.env(name)]
     if missing:
         return Check("auth", FAIL, f"verify, but {', '.join(missing)} not set")
     try:
@@ -183,6 +186,12 @@ def check_auth() -> Check:
         return Check(
             "auth", FAIL, "verify, but PyJWT is not installed",
             hint="Install the extra: uv pip install 'appkit[verify]'",
+        )
+    if custom:
+        return Check(
+            "auth",
+            PASS,
+            f"verify ({custom.issuer} token in {custom.header}, aud {custom.audience})",
         )
     return Check("auth", PASS, "verify (id-token signature is checked)")
 

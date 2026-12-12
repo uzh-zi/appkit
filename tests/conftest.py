@@ -23,6 +23,15 @@ def fake_backend(request, monkeypatch):
     # Same reasoning as the embeddings endpoint: a developer's exported chat
     # endpoint must not make this suite call Azure OpenAI for real.
     monkeypatch.delenv("APPKIT_CHAT_ENDPOINT", raising=False)
+    # A custom verify issuer exported in the shell would switch every
+    # APPKIT_AUTH=verify test away from Entra mode.
+    for name in (
+        "APPKIT_AUTH_ISSUER",
+        "APPKIT_AUTH_JWKS_URL",
+        "APPKIT_AUTH_AUDIENCE",
+        "APPKIT_AUTH_HEADER",
+    ):
+        monkeypatch.delenv(name, raising=False)
     import appkit
 
     appkit.reset_fakes()
