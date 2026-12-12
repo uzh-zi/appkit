@@ -31,7 +31,9 @@ appkit cannot detect that from inside the container, so it will not guess.
 * ``verify``   – ignore those headers and cryptographically verify the
   ``X-MS-TOKEN-AAD-ID-TOKEN`` JWT against the tenant's signing keys. Forged
   headers cannot survive this. Needs Easy Auth's token store enabled and the
-  ``appkit[verify]`` extra installed.
+  ``appkit[verify]`` extra installed. With ``APPKIT_AUTH_ISSUER`` set it
+  verifies a token from that issuer instead, in the header it names (see
+  :mod:`appkit._jwt`).
 * ``public``   – nobody is signed in. The platform headers are ignored
   entirely rather than trusted, so :func:`user` always returns ``None`` and a
   forged header buys the caller nothing. For apps that are deliberately
@@ -225,13 +227,16 @@ def _normalize_shortname(value: str) -> str:
 
 def _verified_user(headers: _Headers) -> User | None:
     """Build a user from the id token, and only if its signature checks out."""
-    from ._jwt import verify_id_token
+    from ._jwt import ENTRA_TOKEN_HEADER, custom_issuer, verify_id_token
 
-    raw = headers.get("x-ms-token-aad-id-token")
+    # Resolved before the header is read: a custom issuer names its own header,
+    # and a half-configured one must fail even on a request without a token.
+    custom = custom_issuer()
+    raw = headers.get(custom.header if custom else ENTRA_TOKEN_HEADER)
     if not raw:
         return None
 
-    claims = verify_id_token(raw)
+    claims = verify_id_token(raw, custom)
     if claims is None:
         return None
 

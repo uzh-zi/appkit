@@ -319,6 +319,23 @@ network in front of the app. It needs the `appkit[verify]` extra, Easy Auth's
 | `APPKIT_AUTH_CLIENT_ID` | The Easy Auth app registration's client id (the token's `aud`). |
 | `APPKIT_AUTH_AUTHORITY` | Login endpoint; defaults to the public cloud. |
 
+To verify a token minted by something other than Entra (App Studio's proxy mints
+one per app, so a token for one app is useless at another), set
+`APPKIT_AUTH_ISSUER`; the Entra variables above are then not used. With it set,
+all of these are required, and a missing one is a `ConfigError` (reported by
+`appkit-doctor` and the startup report) rather than a weaker check:
+
+| Variable | Meaning |
+| --- | --- |
+| `APPKIT_AUTH_ISSUER` | The token's `iss`. |
+| `APPKIT_AUTH_JWKS_URL` | JWKS document with the RS256 signing keys. |
+| `APPKIT_AUTH_AUDIENCE` | The token's `aud`, e.g. `studio:<slug>`. |
+| `APPKIT_AUTH_HEADER` | Request header carrying the raw token, e.g. `X-Studio-Token` (no `Bearer` prefix). Only this header is read. |
+
+Signature, `iss`, `aud` and `exp` are checked as in Entra mode, with 10 seconds
+of clock-skew leeway because such tokens are minted per request. The user comes
+from the same claims: `oid`/`sub`, `name`, `preferred_username`.
+
 ## Configuration
 
 Only `APPKIT_SHAREPOINT_FAKE_DIR`, `APPKIT_EMBEDDINGS_ENDPOINT`, and
@@ -345,6 +362,7 @@ needed in `azure` mode:
 | `APPKIT_DB_POOL_MAX` | db | Max pool size (default 10). |
 | `APPKIT_AUTH` | auth | `easyauth`, `verify`, `public` or `dev`. Required on an Azure app platform. |
 | `APPKIT_AUTH_TENANT_ID` / `APPKIT_AUTH_CLIENT_ID` / `APPKIT_AUTH_AUTHORITY` | auth | Only for `APPKIT_AUTH=verify`. |
+| `APPKIT_AUTH_ISSUER` / `APPKIT_AUTH_JWKS_URL` / `APPKIT_AUTH_AUDIENCE` / `APPKIT_AUTH_HEADER` | auth | `APPKIT_AUTH=verify` against a non-Entra issuer; all four or none. |
 | `APPKIT_DEV_USER` / `APPKIT_DEV_EMAIL` / `APPKIT_DEV_ROLES` / `APPKIT_DEV_SHORTNAME` | auth | The local dev user (`APPKIT_AUTH=dev` only). |
 | `APPKIT_GRAPH_CLIENT_ID` / `APPKIT_GRAPH_CLIENT_SECRET` / `APPKIT_GRAPH_TENANT_ID` | sharepoint, mail, directory | Sign in to Graph as this app registration instead of the managed identity. All three or none; the secret comes from Key Vault, never from code. |
 | `APPKIT_DIRECTORY_PROBE` / `APPKIT_DNS_PROBE` | doctor | A name fragment and a hostname the doctor should look up. Both checks skip unless set, so nothing reaches the network unasked. |
@@ -435,6 +453,7 @@ Azure:
 | `test_graph_contract.py`, `test_*_azure.py` | The real Graph code path: URLs, `$expand`/`$top`, pagination, retry policy, error mapping. Runs against a mocked transport with only the managed-identity token stubbed. | nothing |
 | `test_db_conformance.py` | One database suite run against **both** the fake and a real Postgres, through the real `psycopg` pool. Divergences are marked `xfail`, not hidden. | a Postgres |
 | `test_auth_verify.py` | `APPKIT_AUTH=verify` end to end: a real RSA key signs real JWTs, a real local HTTP server serves the JWKS, and forged, tampered, expired, wrong-audience and wrong-tenant tokens are all rejected. | nothing |
+| `test_auth_verify_issuer.py` | The same against a configured issuer (`APPKIT_AUTH_ISSUER`): a studio-style token is accepted only by the app it was minted for, from its own header; half-configured settings fail closed. | nothing |
 | `tests/live/` | Real Graph and real Azure Postgres — see below. | Azure |
 
 #### The live suite
